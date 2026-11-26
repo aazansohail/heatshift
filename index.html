@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HeatShift Crew Planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;800&family=Inter:wght@400;500;600&family=Noto+Naskh+Arabic:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool for site supervisors: exact, calm, no decoration
+   IDEA the foreman's day board in a site office, with the heat chart pinned on top
+   PICTURE the 05:00-19:00 timeline: heat strip by hour, the ban window, crew lanes whose task blocks move between plans
+   COLOUR white ground, black ink, the NWS heat scale from yellow to deep red, a vermilion header band
+   TYPE Archivo 800 for titles and figures + Inter for text
+   LAYOUT header band with controls; full-width timeline; figures row; alerts beside the log; plan editor. Phone: stacked, timeline scrolls sideways */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111214);--ink:light-dark(#151515,#f1efe9);--mute:light-dark(#5b5b5b,#a7a59f);--line:light-dark(#e3e1dc,#2d2e33);--panel:light-dark(#f6f5f2,#1a1b1f);--low:light-dark(#eceff1,#25282d);--c1:#ffd23f;--c2:#ff9f1c;--c3:#f3502b;--c4:#a3171b;--band:#ff5a1f;--ok:light-dark(#11734a,#4fd08f);--warn:light-dark(#9a5b00,#ffb347);--bad:light-dark(#b3261e,#ff7a6b)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.fig b{font-family:Archivo,Inter,sans-serif}
+h1{font-size:clamp(36px,6vw,52px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:800}
+h2{font-size:22px;line-height:1.2;margin:0 0 6px;font-weight:800;letter-spacing:-.01em}
+p{margin:0}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--band);color:#151515}
+.top .wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px 40px;align-items:end}
+.top p{max-width:62ch;margin-top:10px;font-size:17px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
+.ctl label{display:grid;gap:4px;font-size:13px;font-weight:600}
+select,input{font:inherit;font-size:16px;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.top select{border-color:#151515;background:#fff;color:#151515}
+button{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button:hover{background:var(--panel)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--c2);outline-offset:2px}
+.seg{display:inline-flex;border:1px solid #151515;border-radius:10px;overflow:hidden;background:#fff}
+.seg button{border:0;border-radius:0;color:#151515;background:#fff}
+.seg button[aria-pressed=true]{background:#151515;color:#fff}
+.note{font-size:13px;color:var(--mute)}
+.top .note{color:#151515;opacity:.8}
+.scroll{overflow-x:auto}
+.tl{min-width:760px;padding-bottom:4px}
+.row{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:stretch}
+.lab{font-size:14px;font-weight:600;padding:10px 12px 10px 0;align-self:center}
+.trk{position:relative;display:grid;grid-template-columns:repeat(14,minmax(0,1fr))}
+.ticks span{font-size:13px;color:var(--mute);padding-bottom:4px;border-left:1px solid var(--line);padding-left:4px;font-variant-numeric:tabular-nums}
+.heat div{height:54px;display:grid;place-items:center;font:600 14px/1 Archivo,Inter,sans-serif;color:#151515;border-right:1px solid var(--bg);font-variant-numeric:tabular-nums}
+.b0{background:var(--low);color:var(--ink)!important}.b1{background:var(--c1)}.b2{background:var(--c2)}.b3{background:var(--c3)}.b4{background:var(--c4);color:#fff!important}
+.lane .trk{height:64px;border-bottom:1px solid var(--line);background-image:linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:calc(100%/14) 100%}
+.banz{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--c3) 22%,transparent) 0 6px,transparent 6px 12px);border-inline:2px solid var(--c3);pointer-events:none}
+.ann{height:26px}
+.banlab{position:absolute;top:2px;font-size:13px;font-weight:600;color:var(--bad);white-space:nowrap;transform:translateX(-50%);border-bottom:2px solid var(--c3);padding:0 6px 2px}
+.blk{position:absolute;top:8px;bottom:8px;border-radius:8px;padding:6px 8px;overflow:hidden;display:grid;align-content:center;transition:left .6s cubic-bezier(.3,.7,.2,1),width .6s;font-size:13px;line-height:1.25}
+.blk b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blk span{opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sun{background:var(--ink);color:var(--bg)}
+.shade{background:repeating-linear-gradient(135deg,var(--panel) 0 7px,var(--low) 7px 14px);border:1px solid var(--mute)}
+.indoor{background:var(--bg);border:1px solid var(--ink)}
+.blk.hot{box-shadow:0 0 0 3px var(--c3)}
+.blk.illegal{box-shadow:0 0 0 3px var(--c3);background:var(--c4);color:#fff}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;font-size:13px;color:var(--mute)}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:12px;margin-top:22px}
+.fig{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--panel)}
+.fig small{display:block;font-size:13px;color:var(--mute);font-weight:500}
+.fig b{display:block;font-size:clamp(30px,4vw,40px);line-height:1.1;margin:6px 0 2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fig em{font-style:normal;font-size:14px;color:var(--mute)}
+.fig em strong{color:var(--ok)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:24px}
+.card{border:1px solid var(--line);border-radius:12px;padding:20px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.msg{background:var(--panel);border-radius:10px;padding:16px;font-size:17px;line-height:1.7;min-height:150px}
+.msg[lang=ar],.msg[lang=ur]{font-family:"Noto Naskh Arabic",serif;font-size:19px}
+.msg[lang=hi]{font-family:"Noto Sans Devanagari",Inter,sans-serif}
+.act{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap;border:1px solid currentColor}
+.p-pass{color:var(--ok)}.p-fail{color:var(--bad)}.p-act{color:var(--warn)}.p-info{color:var(--mute)}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+form.add{display:grid;grid-template-columns:90px minmax(0,2fr) 90px minmax(0,1fr) auto;gap:10px;margin-top:14px;align-items:end}
+form.add label{display:grid;gap:4px;font-size:13px;font-weight:600}
+.del{min-height:36px;padding:4px 10px;font-size:13px}
+.err{color:var(--bad);font-size:14px;min-height:1.4em;margin-top:6px}
+footer{border-top:1px solid var(--line)}
+footer a{color:inherit}
+@media(max-width:860px){.top .wrap,.two{grid-template-columns:minmax(0,1fr)}.ctl{justify-content:flex-start}}
+@media(max-width:600px){form.add{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}form.add .nm{grid-column:1/-1}table{font-size:13px}th,td{padding:6px 4px}}
+@media(prefers-reduced-motion:reduce){.blk{transition:none}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <div>
+      <h1>HeatShift</h1>
+      <p>Plans outdoor crew work around the heat and the rules that come with it. Sun work moves to the cool hours, shaded and indoor work fills the peak, every crew gets alerts in its own language, and every check is logged.</p>
+    </div>
+    <div>
+      <div class="ctl">
+        <label for="site">Work site<select id="site"></select></label>
+        <div><div style="font-size:13px;font-weight:600;margin-bottom:4px">Plan</div>
+          <div class="seg" role="group" aria-label="Plan"><button id="vBefore" aria-pressed="false">Before</button><button id="vAfter" aria-pressed="true">HeatShift</button></div>
+        </div>
+      </div>
+      <p class="note" style="text-align:right;margin-top:10px">Sample data: modeled weather for July 15 and a sample crew plan.</p>
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="band">
+  <div class="wrap">
+    <h2 id="tlTitle">Crew day</h2>
+    <p class="note" id="tlSub"></p>
+    <div class="scroll" style="margin-top:18px"><div class="tl" id="tl"></div></div>
+    <div class="legend">
+      <span><i class="sun"></i>Direct sun</span>
+      <span><i class="shade"></i>Shaded</span>
+      <span><i class="indoor"></i>Indoor</span>
+      <span><i style="box-shadow:0 0 0 2px var(--c3) inset"></i>Sun work in Danger heat</span>
+      <span><i style="background:var(--c4)"></i>Sun work inside a ban window</span>
+      <span><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i>Heat index: caution, extreme caution, danger, extreme danger</span>
+    </div>
+    <div class="figs" id="figs"></div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap two">
+    <div class="card">
+      <h2>Crew alerts</h2>
+      <p class="note">Sent before the shift, in each crew's language, from the HeatShift plan.</p>
+      <div class="chips" id="crewChips"></div>
+      <div class="chips" id="langChips" style="margin-top:0"></div>
+      <div class="msg" id="msg"></div>
+      <div class="act"><button id="copyMsg">Copy message</button><span class="note">Translations are drafts for the demo and need a native speaker's review.</span></div>
+    </div>
+    <div class="card">
+      <h2>Compliance log</h2>
+      <p class="note" id="logSub"></p>
+      <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead><tbody id="log"></tbody></table></div>
+      <div class="act"><button id="copyLog">Copy log as CSV</button><span class="note">Rules are simplified for this demo. Not legal advice.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap card">
+    <h2>Crew plan</h2>
+    <p class="note">The work each crew must finish today. HeatShift decides when. Shift window is 05:00 to 19:00, up to 14 hours per crew.</p>
+    <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Crew</th><th>Task</th><th class="num">Hours</th><th>Exposure</th><th></th></tr></thead><tbody id="tasks"></tbody></table></div>
+    <form class="add" id="add">
+      <label for="fCrew">Crew<select id="fCrew"><option>A</option><option>B</option><option>C</option><option>D</option></select></label>
+      <label class="nm" for="fName">Task<input id="fName" required maxlength="40" placeholder="Task name"></label>
+      <label for="fH">Hours<input id="fH" type="number" min="1" max="8" value="2" required></label>
+      <label for="fX">Exposure<select id="fX"><option value="sun">Direct sun</option><option value="shade">Shaded</option><option value="indoor">Indoor</option></select></label>
+      <button type="submit">Add task</button>
+    </form>
+    <div class="err" id="err"></div>
+    <div class="act" style="margin-top:4px"><button id="reset">Reset sample plan</button></div>
+  </div>
+</section>
+</main>
+
+<footer class="band">
+  <div class="wrap note">
+    <p>How it plans: each crew's direct-sun tasks go first, into the coolest block of allowed hours, never inside a ban window and away from Danger heat where possible. Shaded and indoor tasks then take the hottest hours left. Heat index uses the US National Weather Service formula and scale.</p>
+    <p style="margin-top:8px">Rules modeled: Saudi Arabia's midday ban on direct-sun work, 12:00 to 15:00 from June 15 to September 15 (<a href="https://www.hrsd.gov.sa/en/media-center/news/%D8%AA%D8%B7%D8%A8%D9%8A%D9%82-%D9%82%D8%B1%D8%A7%D8%B1-%D8%AD%D8%B8%D8%B1-%D8%A7%D9%84%D8%B9%D9%85%D9%84-%D8%AA%D8%AD%D8%AA-%D8%A3%D8%B4%D8%B9%D8%A9-%D8%A7%D9%84%D8%B4%D9%85%D8%B3">MHRSD</a>); California's 80°F shade and water trigger and 95°F high-heat procedures; OSHA's proposed 80°F and 90°F heat index triggers, which apply in Texas only as guidance.</p>
+  </div>
+</footer>
+
+<script>
+{
+/*CORE*/
+const H0 = 5, N = 14;
+const DATE = { m: 7, d: 15 };
+const SITES = [
+  { id: 'riyadh', name: 'Riyadh, tower site', unit: 'C', rules: 'sa', langs: ['en', 'ar', 'ur', 'hi'],
+    T: [31,31,32,34,36,38,40,42,43,44,44,43,42,40], RH: [18,17,15,13,11,10,9,8,8,7,7,8,9,10] },
+  { id: 'jeddah', name: 'Jeddah, port yard', unit: 'C', rules: 'sa', langs: ['en', 'ar', 'ur', 'hi'],
+    T: [30,30,31,32,34,35,36,37,38,38,37,36,35,34], RH: [72,72,68,62,56,52,50,48,46,46,48,52,56,60] },
+  { id: 'fresno', name: 'Fresno, CA, solar install', unit: 'F', rules: 'ca', langs: ['en', 'es'],
+    T: [20,21,23,26,29,32,34,36,37,38,38,37,36,34], RH: [45,43,38,32,27,22,19,17,16,15,15,16,17,19] },
+  { id: 'houston', name: 'Houston, TX, road crew', unit: 'F', rules: 'tx', langs: ['en', 'es'],
+    T: [26,26,27,28,30,31,32,33,34,35,35,34,33,32], RH: [88,88,84,76,68,62,58,55,52,50,50,52,56,60] }
+];
+const SAMPLE = [
+  { crew: 'A', name: 'Toolbox talk and PPE check', h: 1, x: 'indoor' },
+  { crew: 'A', name: 'Formwork prep', h: 2, x: 'shade' },
+  { crew: 'A', name: 'Pour slab, level 12', h: 4, x: 'sun' },
+  { crew: 'A', name: 'Cure and cover slab', h: 1, x: 'sun' },
+  { crew: 'B', name: 'Rebar cutting shop', h: 2, x: 'shade' },
+  { crew: 'B', name: 'Weld inspection', h: 1, x: 'shade' },
+  { crew: 'B', name: 'Rebar tying, roof', h: 3, x: 'sun' },
+  { crew: 'B', name: 'Crane lift, steel', h: 2, x: 'sun' },
+  { crew: 'C', name: 'Interior drywall', h: 3, x: 'indoor' },
+  { crew: 'C', name: 'MEP rough-in', h: 2, x: 'indoor' },
+  { crew: 'C', name: 'Facade cladding', h: 3, x: 'sun' }
+];
+const toF = c => c * 9 / 5 + 32;
+function heatIndex(T, R) {
+  let hi = 0.5 * (T + 61 + (T - 68) * 1.2 + R * 0.094);
+  if ((hi + T) / 2 >= 80) {
+    hi = -42.379 + 2.04901523 * T + 10.14333127 * R - 0.22475541 * T * R - 0.00683783 * T * T - 0.05481717 * R * R
+      + 0.00122874 * T * T * R + 0.00085282 * T * R * R - 0.00000199 * T * T * R * R;
+    if (R < 13 && T >= 80 && T <= 112) hi -= ((13 - R) / 4) * Math.sqrt((17 - Math.abs(T - 95)) / 17);
+    else if (R > 85 && T >= 80 && T <= 87) hi += ((R - 85) / 10) * ((87 - T) / 5);
+  }
+  return hi;
+}
+SITES.forEach(s => { s.tF = s.T.map(toF); s.hiF = s.tF.map((t, i) => heatIndex(t, s.RH[i])); });
+const inSeason = () => (DATE.m > 6 || (DATE.m === 6 && DATE.d >= 15)) && (DATE.m < 9 || (DATE.m === 9 && DATE.d <= 15));
+const banActive = s => s.rules === 'sa' && inSeason();
+const banned = (s, i) => banActive(s) && H0 + i >= 12 && H0 + i < 15;
+const band = f => f < 80 ? 0 : f < 90 ? 1 : f < 103 ? 2 : f < 125 ? 3 : 4;
+const DANGER = 103;
+
+function slotCost(s, i, x) {
+  const hi = s.hiF[i];
+  if (x === 'sun') {
+    if (banned(s, i)) return Infinity;
+    return hi + (hi >= DANGER ? 200 : 0) + (hi >= 90 ? 40 : 0);
+  }
+  return x === 'indoor' ? -hi : -0.6 * hi;
+}
+function plan(s, list, smart) {
+  const out = [], skipped = [];
+  const crews = [...new Set(list.map(t => t.crew))].sort();
+  for (const c of crews) {
+    const ts = list.filter(t => t.crew === c);
+    const free = Array(N).fill(true);
+    const take = (t, st) => { out.push({ id: t.id, name: t.name, crew: c, x: t.x, start: st, len: t.h }); for (let i = st; i < st + t.h; i++) free[i] = false; };
+    if (!smart) {
+      let st = 1;
+      for (const t of ts) { if (st + t.h > N) { skipped.push(t); continue; } take(t, st); st += t.h; }
+      continue;
+    }
+    const order = [...ts.filter(t => t.x === 'sun').sort((a, b) => b.h - a.h), ...ts.filter(t => t.x !== 'sun').sort((a, b) => b.h - a.h)];
+    for (const t of order) {
+      let best = -1, bc = Infinity, any = -1;
+      for (let st = 0; st + t.h <= N; st++) {
+        let ok = true, cost = 0;
+        for (let i = st; i < st + t.h; i++) { if (!free[i]) { ok = false; break; } cost += slotCost(s, i, t.x); }
+        if (!ok) continue;
+        if (any < 0) any = st;
+        if (cost < bc) { bc = cost; best = st; }
+      }
+      if (best < 0) best = any;
+      if (best < 0) { skipped.push(t); continue; }
+      take(t, best);
+    }
+  }
+  return { blocks: out, skipped };
+}
+function stats(s, p) {
+  let ban = 0, danger = 0, trig = 0, sunH = 0, sumHi = 0, total = 0;
+  for (const b of p.blocks) {
+    total += b.len;
+    if (b.x !== 'sun') continue;
+    for (let i = b.start; i < b.start + b.len; i++) {
+      sunH++; sumHi += s.hiF[i];
+      if (banned(s, i)) ban++;
+      if (s.hiF[i] >= DANGER) danger++;
+      if (s.rules === 'ca' ? s.tF[i] >= 95 : s.hiF[i] >= 90) trig++;
+    }
+  }
+  return { ban, danger, trig, total, avg: sunH ? sumHi / sunH : 0 };
+}
+/*END*/
+
+const $ = id => document.getElementById(id);
+const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hh = i => String(H0 + i).padStart(2, '0') + ':00';
+const fmt = (s, f) => s.unit === 'C' ? Math.round((f - 32) * 5 / 9) + '°C' : Math.round(f) + '°F';
+const XL = { sun: 'Direct sun', shade: 'Shaded', indoor: 'Indoor' };
+const BANDS = ['Below caution', 'Caution', 'Extreme caution', 'Danger', 'Extreme danger'];
+let uid = 1;
+const withIds = l => l.map(t => ({ ...t, id: 't' + uid++ }));
+let tasks;
+try { tasks = JSON.parse(localStorage.getItem('heatshift-plan')); } catch (e) { tasks = null; }
+tasks = withIds(Array.isArray(tasks) && tasks.length ? tasks.filter(t => t && t.name && t.h > 0 && XL[t.x]) : SAMPLE);
+const save = () => { try { localStorage.setItem('heatshift-plan', JSON.stringify(tasks.map(({ id, ...t }) => t))); } catch (e) {} };
+let site = SITES[0], view = 'after', crew = null, lang = 'en', P = {};
+
+SITES.forEach(s => { const o = document.createElement('option'); o.value = s.id; o.textContent = s.name; $('site').append(o); });
+
+function compute() { P = { before: plan(site, tasks, false), after: plan(site, tasks, true) }; }
+
+function drawTimeline() {
+  const crews = [...new Set(tasks.map(t => t.crew))].sort();
+  const pct = i => (i / N * 100) + '%';
+  const banZ = banActive(site) ? `<div class="banz" style="left:${pct(12 - H0)};width:${pct(3)}"></div>` : '';
+  const ticks = Array.from({ length: N }, (_, i) => `<span>${hh(i)}</span>`).join('');
+  const heat = site.hiF.map((f, i) => `<div class="b${band(f)}" title="${hh(i)} heat index ${fmt(site, f)}, ${BANDS[band(f)]}">${fmt(site, f)}</div>`).join('');
+  const banLab = banActive(site) ? `<div class="banlab" style="left:${pct(13.5 - H0)}">No direct-sun work 12:00 to 15:00</div>` : '';
+  const lanes = crews.map(c => {
+    const bl = tasks.filter(t => t.crew === c).map(t => `<div class="blk ${t.x}" data-id="${t.id}" title="${esc(t.name)}, ${t.h} h, ${XL[t.x]}"><b>${esc(t.name)}</b><span>${t.h} h · ${XL[t.x]}</span></div>`).join('');
+    return `<div class="row lane"><div class="lab">Crew ${esc(c)}</div><div class="trk">${banZ}${bl}</div></div>`;
+  }).join('');
+  $('tl').innerHTML = (banLab ? `<div class="row"><div class="lab"></div><div class="trk ann">${banLab}</div></div>` : '') +
+    `<div class="row"><div class="lab"></div><div class="trk ticks">${ticks}</div></div>
+    <div class="row"><div class="lab">Heat index</div><div class="trk heat">${heat}</div></div>${lanes}`;
+  place();
+}
+function place() {
+  const p = P[view];
+  const pos = Object.fromEntries(p.blocks.map(b => [b.id, b]));
+  document.querySelectorAll('.blk').forEach(el => {
+    const b = pos[el.dataset.id];
+    if (!b) { el.style.display = 'none'; return; }
+    el.style.display = '';
+    el.style.left = `calc(${b.start / N * 100}% + 3px)`;
+    el.style.width = `calc(${b.len / N * 100}% - 6px)`;
+    let hot = false, ill = false;
+    if (b.x === 'sun') for (let i = b.start; i < b.start + b.len; i++) { if (site.hiF[i] >= DANGER) hot = true; if (banned(site, i)) ill = true; }
+    el.classList.toggle('hot', hot && !ill);
+    el.classList.toggle('illegal', ill);
+  });
+  const skipped = p.skipped.length ? ` ${p.skipped.length} task(s) didn't fit in the shift window.` : '';
+  $('tlTitle').textContent = view === 'after' ? `${site.name}: the HeatShift plan` : `${site.name}: the usual plan, everyone starts at 06:00`;
+  $('tlSub').textContent = (view === 'after'
+    ? 'Sun work sits in the coolest allowed hours. Shaded and indoor work covers the peak.'
+    : 'Tasks run back to back from 06:00, straight through the hottest hours.') + skipped;
+  $('vBefore').setAttribute('aria-pressed', view === 'before');
+  $('vAfter').setAttribute('aria-pressed', view === 'after');
+  drawLog();
+}
+
+function drawFigs() {
+  const a = stats(site, P.after), b = stats(site, P.before);
+  const need = tasks.reduce((n, t) => n + t.h, 0);
+  const first = site.rules === 'sa'
+    ? ['Sun work in the ban window', a.ban, b.ban, ' h']
+    : site.rules === 'ca' ? ['Sun work above 95°F (high-heat procedures)', a.trig, b.trig, ' h']
+    : ['Sun work above a 90°F heat index', a.trig, b.trig, ' h'];
+  const cards = [
+    first,
+    ['Sun work in Danger heat', a.danger, b.danger, ' h'],
+    ['Average heat index on sun work', fmt(site, a.avg), fmt(site, b.avg), ''],
+    ['Crew hours still scheduled', `${a.total}/${need}`, `${b.total}/${need}`, ' h']
+  ];
+  $('figs').innerHTML = cards.map(([l, av, bv, u], k) => {
+    const drop = typeof av === 'number' && bv > av ? ` · <strong>${bv - av} h less</strong>` : '';
+    return `<div class="fig"><small>${esc(l)}</small><b>${esc(av)}${typeof av === 'number' ? u : ''}</b><em>Before: ${esc(bv)}${typeof bv === 'number' ? u : ''}${drop}</em></div>`;
+  }).join('');
+}
+
+const TXT = {
+  en: { dir: 'ltr', none: 'none', m: (c, pk, sun, rule) => `Crew ${c}: today's heat peaks at ${pk}. Your work in direct sun: ${sun}. ${rule} Drink water every 15 to 20 minutes. Feeling dizzy or sick? Stop and tell your supervisor right away.`,
+    sa: 'No work in direct sun from 12:00 to 15:00 (ministry rule).', ca: 'Shade and water are required above 80°F, with high-heat procedures above 95°F.', tx: 'Take shade breaks whenever the heat index is above 90°F.' },
+  ar: { dir: 'rtl', none: 'لا يوجد', m: (c, pk, sun, rule) => `الفريق ${c}: ذروة الحرارة اليوم ${pk}. عملك تحت الشمس المباشرة: ${sun}. ${rule} اشرب الماء كل 15 إلى 20 دقيقة. إذا شعرت بدوار أو تعب، توقف وأبلغ المشرف فورًا.`,
+    sa: 'يُمنع العمل تحت أشعة الشمس المباشرة من 12:00 إلى 15:00 (قرار الوزارة).' },
+  ur: { dir: 'rtl', none: 'کوئی نہیں', m: (c, pk, sun, rule) => `ٹیم ${c}: آج گرمی ${pk} پر سب سے زیادہ ہوگی۔ آپ کا دھوپ میں کام: ${sun}۔ ${rule} ہر 15 سے 20 منٹ بعد پانی پیئیں۔ چکر آئیں یا طبیعت خراب ہو تو کام روکیں اور فوراً سپروائزر کو بتائیں۔`,
+    sa: '12:00 سے 15:00 تک براہِ راست دھوپ میں کام منع ہے (وزارت کا قانون)۔' },
+  hi: { dir: 'ltr', none: 'कोई नहीं', m: (c, pk, sun, rule) => `टीम ${c}: आज सबसे ज़्यादा गर्मी ${pk} पर होगी। आपका सीधी धूप में काम: ${sun}। ${rule} हर 15 से 20 मिनट में पानी पिएँ। चक्कर या तबीयत खराब लगे तो काम रोकें और तुरंत सुपरवाइज़र को बताएँ।`,
+    sa: '12:00 से 15:00 तक सीधी धूप में काम मना है (मंत्रालय का नियम)।' },
+  es: { dir: 'ltr', none: 'ninguno', m: (c, pk, sun, rule) => `Cuadrilla ${c}: el calor llega a su punto más alto a las ${pk}. Su trabajo bajo el sol directo: ${sun}. ${rule} Tome agua cada 15 a 20 minutos. ¿Mareo o malestar? Pare y avise a su supervisor de inmediato.`,
+    ca: 'Sombra y agua son obligatorias sobre 80°F, con procedimientos de calor alto sobre 95°F.', tx: 'Descanse en la sombra cuando el índice de calor pase de 90°F.' }
+};
+const LN = { en: 'English', ar: 'العربية', ur: 'اردو', hi: 'हिन्दी', es: 'Español' };
+
+function drawAlerts() {
+  const crews = [...new Set(tasks.map(t => t.crew))].sort();
+  if (!crews.includes(crew)) crew = crews[0];
+  if (!site.langs.includes(lang)) lang = 'en';
+  $('crewChips').innerHTML = crews.map(c => `<button data-c="${esc(c)}" aria-pressed="${c === crew}">Crew ${esc(c)}</button>`).join('');
+  $('langChips').innerHTML = site.langs.map(l => `<button data-l="${l}" aria-pressed="${l === lang}">${LN[l]}</button>`).join('');
+  const L = TXT[lang];
+  const pkI = site.hiF.indexOf(Math.max(...site.hiF));
+  const pkRaw = `${hh(pkI)} (${fmt(site, site.hiF[pkI])})`;
+  const pk = L.dir === 'rtl' ? '⁦' + pkRaw + '⁩' : pkRaw;
+  const iso = t => L.dir === 'rtl' ? '⁦' + t + '⁩' : t;
+  const runs = [];
+  P.after.blocks.filter(b => b.crew === crew && b.x === 'sun').sort((a, b) => a.start - b.start).forEach(b => {
+    const last = runs[runs.length - 1];
+    if (last && last[1] === b.start) last[1] = b.start + b.len; else runs.push([b.start, b.start + b.len]);
+  });
+  const sun = runs.map(([a, z]) => iso(`${hh(a)}–${hh(z)}`)).join(', ') || L.none;
+  const msg = $('msg');
+  msg.lang = lang; msg.dir = L.dir;
+  msg.textContent = crew ? L.m(crew, pk, sun, L[site.rules] || '') : '';
+}
+
+function drawLog() {
+  const p = P[view], st = stats(site, p);
+  const dIdx = site.hiF.map((f, i) => f >= DANGER ? i : -1).filter(i => i >= 0);
+  const dangerHrs = dIdx.map(hh);
+  const rows = [];
+  if (site.rules === 'sa') {
+    rows.push(['Midday ban on direct-sun work, 12:00 to 15:00 (June 15 to September 15)', st.ban ? 'fail' : 'pass', st.ban ? `${st.ban} crew-hours of sun work inside the ban window` : 'No sun work scheduled inside the ban window']);
+    rows.push(['Workers told about heat-stress risk', 'pass', `Pre-shift alerts drafted in ${site.langs.length} languages`]);
+    rows.push(['Workers monitored during high heat', dangerHrs.length ? 'act' : 'pass', dangerHrs.length ? `Supervisor check-ins every hour from ${dangerHrs[0]} to ${hh(dIdx[dIdx.length - 1] + 1)}` : 'No Danger-level hours today']);
+  } else if (site.rules === 'ca') {
+    const s80 = site.tF.findIndex(f => f >= 80), s95 = site.tF.findIndex(f => f >= 95);
+    rows.push(['Shade and water at 80°F and above', s80 < 0 ? 'pass' : 'act', s80 < 0 ? 'Not triggered today' : `Required from ${hh(s80)}. Shade set up before then`]);
+    rows.push(['High-heat procedures at 95°F and above', s95 < 0 ? 'pass' : 'act', s95 < 0 ? 'Not triggered today' : `Triggered from ${hh(s95)}. ${st.trig} crew-hours of sun work in that range`]);
+    rows.push(['Written heat illness prevention plan', 'pass', 'This plan and log, kept for the site file']);
+  } else {
+    rows.push(['Texas has no state heat standard', 'info', "OSHA can still cite heat hazards under its General Duty Clause"]);
+    rows.push(["OSHA's proposed triggers: 80°F and 90°F heat index", st.trig ? 'act' : 'pass', `${st.trig} crew-hours of sun work above 90°F. Rest breaks and water scheduled`]);
+  }
+  rows.push(['Sun work at Danger heat index (103°F and up)', st.danger ? 'fail' : 'pass', st.danger ? `${st.danger} crew-hours. Move it or add cool-down breaks` : 'None scheduled']);
+  const PL = { pass: 'Pass', fail: 'Fail', act: 'Action', info: 'Info' };
+  $('logSub').textContent = `${site.name}, ${view === 'after' ? 'HeatShift plan' : 'usual plan'}, July 15 sample day.`;
+  $('log').innerHTML = rows.map(([c, s, d]) => `<tr><td>${esc(c)}</td><td><span class="pill p-${s}">${PL[s]}</span></td><td>${esc(d)}</td></tr>`).join('');
+  $('log').dataset.csv = [['Site', 'Plan', 'Check', 'Status', 'Detail'], ...rows.map(([c, s, d]) => [site.name, view, c, PL[s], d])]
+    .map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+}
+
+function drawTasks() {
+  $('tasks').innerHTML = [...tasks].sort((a, b) => a.crew.localeCompare(b.crew)).map(t =>
+    `<tr><td>${esc(t.crew)}</td><td>${esc(t.name)}</td><td class="num">${t.h}</td><td>${XL[t.x]}</td><td class="num"><button class="del" data-del="${t.id}" aria-label="Remove ${esc(t.name)}">Remove</button></td></tr>`).join('');
+}
+
+function all() { compute(); drawTimeline(); drawFigs(); drawAlerts(); drawTasks(); }
+
+async function copy(text, btn) {
+  const old = btn.textContent;
+  try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; }
+  catch (e) { btn.textContent = 'Copy blocked'; }
+  setTimeout(() => { btn.textContent = old; }, 1600);
+}
+
+$('site').addEventListener('change', e => { site = SITES.find(s => s.id === e.target.value) || SITES[0]; all(); });
+$('vBefore').addEventListener('click', () => { view = 'before'; place(); });
+$('vAfter').addEventListener('click', () => { view = 'after'; place(); });
+$('crewChips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { crew = b.dataset.c; drawAlerts(); } });
+$('langChips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { lang = b.dataset.l; drawAlerts(); } });
+$('copyMsg').addEventListener('click', e => copy($('msg').textContent, e.currentTarget));
+$('copyLog').addEventListener('click', e => copy($('log').dataset.csv || '', e.currentTarget));
+$('tasks').addEventListener('click', e => {
+  const b = e.target.closest('[data-del]'); if (!b) return;
+  if (tasks.length <= 1) { $('err').textContent = 'Keep at least one task.'; return; }
+  tasks = tasks.filter(t => t.id !== b.dataset.del); save(); $('err').textContent = ''; all();
+});
+$('add').addEventListener('submit', e => {
+  e.preventDefault();
+  const t = { crew: $('fCrew').value, name: $('fName').value.trim(), h: Math.round(+$('fH').value), x: $('fX').value };
+  const used = tasks.filter(x => x.crew === t.crew).reduce((n, x) => n + x.h, 0);
+  if (!t.name) { $('err').textContent = 'Give the task a name.'; return; }
+  if (!(t.h >= 1 && t.h <= 8)) { $('err').textContent = 'Hours must be 1 to 8.'; return; }
+  if (used + t.h > N) { $('err').textContent = `Crew ${t.crew} already has ${used} h. The shift window holds ${N}.`; return; }
+  tasks.push(...withIds([t])); save(); $('err').textContent = ''; $('fName').value = ''; all();
+});
+$('reset').addEventListener('click', () => { tasks = withIds(SAMPLE); save(); $('err').textContent = ''; all(); });
+
+all();
+}
+</script>
+</body>
+</html>
